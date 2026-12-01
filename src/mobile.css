@@ -62,9 +62,6 @@
   .immersive .hero .hero-actions {
     gap: 16px;
   }
-  .immersive .hero .scroll-prompt {
-    margin-top: 20px;
-  }
   .immersive .story-section h2 {
     font-size: clamp(36px, 10vw, 48px);
     margin-bottom: 20px;

@@ -9,6 +9,7 @@ import {
 } from "node:crypto";
 import { dirname, join } from "node:path";
 import { contentSchema, seed } from "./content.js";
+import { resumeMarkdown } from "../src/resume-export.ts";
 
 const maxUploadBytes = 8 * 1024 * 1024;
 const imageTypes = new Map([
@@ -135,6 +136,14 @@ export function createApp({
       return res.status(401).json({ error: "请先登录，或会话已过期" });
     next();
   };
+  const published = () => JSON.parse(read().published);
+  app.get("/resume.md", (req, res) => {
+    const protocol = req.get("X-Forwarded-Proto") === "https" ? "https" : req.protocol;
+    const baseUrl = `${protocol}://${req.get("Host")}/resume.md`;
+    res.set("Cache-Control", "no-cache")
+      .type("text/markdown")
+      .send(resumeMarkdown(published(), baseUrl));
+  });
   app.get("/api/content", (req, res) => {
     const row = read();
     res.json({
@@ -249,5 +258,5 @@ export function createApp({
               : "服务器处理失败",
       });
   });
-  return { app, db };
+  return { app, db, published };
 }

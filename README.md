@@ -58,7 +58,7 @@ npm run dev
 
 项目图片支持 JPG、PNG、WebP 和 GIF，单张最大 8MB。图片可以上传到站点，也可以填写公开图片 URL；详情页会限制图片宽度并保持原始比例，避免裁切。
 
-简历链接留空时使用内置 `/resume` 页面。打开简历页后，点击「导出」可选择 PDF 或 Markdown；PDF 通过浏览器打印窗口保存，Markdown 直接下载为 `.md` 文件。
+简历链接留空时使用内置 `/resume` 页面。打开简历页后，点击「导出」可选择 PDF 或 Markdown；PDF 通过浏览器打印窗口保存，Markdown 直接下载为 `.md` 文件。 也可直接请求公开的 `GET /resume.md`，无需登录，返回 `text/markdown; charset=utf-8`。它与内置简历页使用相同的已发布资料和可见性设置；不会返回后台草稿。可将此地址用作 BOSS 插件的导入来源。
 
 ## 环境变量
 
@@ -94,6 +94,27 @@ COOKIE_SECURE=false
 首次初始化会写入 `server/content.js` 中的示例内容。初始化完成后，修改种子内容不会覆盖已经保存的数据。
 
 建议在停止服务后备份整个 `data/` 目录。服务运行期间请使用 SQLite 在线备份能力，以免遗漏 WAL 文件中的数据。
+
+### 把本地内容同步到自有服务器
+
+在本地 `.env` 中配置服务器地址（这些变量只给同步脚本用，不需要写到服务器）：
+
+```dotenv
+SYNC_HOST=neo@example.com
+SYNC_DIR=/srv/personal-intro
+# SERVICE_NAME=neo-studio
+# PM2_APP_NAME=neo-studio
+```
+
+然后运行：
+
+```sh
+npm run sync:data
+```
+
+脚本会用 SQLite 的 `VACUUM INTO` 取一致快照（避免 WAL 数据丢失），通过 `rsync` 上传数据库和 `uploads/`，再停服替换数据库、清掉旧的 `-wal`/`-shm` 并重启。服务器旧库会保留为 `data/studio.before-sync.sqlite`。
+
+这是**本地 → 服务器单向同步**，服务器后台里的修改会被覆盖。`uploads/` 使用 `--delete`，服务器上本地不存在的图片会被删除。服务器需要安装 `rsync`，并已用 pm2 或 systemd 运行本服务。
 
 ## 本地验证与生产运行
 

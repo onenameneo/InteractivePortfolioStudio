@@ -41,6 +41,35 @@ test("public seed is rich and explicitly marked as sample", async () => {
   assert.equal(original.projects.length, 4);
   assert.ok(original.experiences.length);
 });
+test("anonymous resume.md serves only published, visible Markdown with absolute covers", async () => {
+  const content = structuredClone(original);
+  content.profile.name = "Published Person";
+  content.projects[0].title = "Visible Project";
+  content.projects[0].coverUrl = "/uploads/sample.png";
+  content.projects[1].title = "Hidden Project";
+  content.projects[1].showInResume = false;
+  content.resume.sections.find((section) => section.id === "skills").visible = false;
+  const draft = structuredClone(content);
+  draft.profile.name = "Draft Person";
+  db.exec("SAVEPOINT resume_fixture");
+  try {
+    db.prepare("UPDATE content SET published=?, draft=? WHERE id=1").run(
+      JSON.stringify(content), JSON.stringify(draft),
+    );
+    const response = await fetch(base + "/resume.md");
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /^text\/markdown; charset=utf-8$/i);
+    const markdown = await response.text();
+    assert.match(markdown, /^# Published Person\n/);
+    assert.match(markdown, /## 代表项目\n\n### Visible Project/);
+    assert.ok(markdown.includes(`![Visible Project项目图片](<${base}/uploads/sample.png>)`));
+    assert.doesNotMatch(markdown, /Draft Person|Hidden Project|## 核心技能/);
+    const proxied = await fetch(base + "/resume.md", { headers: { "X-Forwarded-Proto": "https" } });
+    assert.ok((await proxied.text()).includes(`<https://${new URL(base).host}/uploads/sample.png>`));
+  } finally {
+    db.exec("ROLLBACK TO resume_fixture; RELEASE resume_fixture");
+  }
+});
 test("anonymous admin read and publish are denied", async () => {
   assert.equal((await req("/api/admin/content")).status, 401);
   assert.equal(
@@ -147,6 +176,18 @@ test("invalid link, duplicate ids, and unexpected fields are rejected", async ()
     (c) => (c.projects[0].link = "javascript:alert(1)"),
     (c) => c.projects.push(c.projects[0]),
     (c) => (c.profile.unexpected = true),
+    (c) =>
+      (c.resume = {
+        sections: [
+          { id: "summary", visible: true },
+          { id: "summary", visible: true },
+          { id: "experiences", visible: true },
+          { id: "projects", visible: true },
+          { id: "education", visible: true },
+        ],
+        showProjectImages: true,
+        showAvailability: true,
+      }),
   ]) {
     const c = structuredClone(original);
     change(c);
@@ -166,6 +207,21 @@ test("publish supports editing, ordering, addition and deletion, and updates pub
   const draft = await (await req("/api/admin/content")).json();
   draft.content.profile.name = "Published Name";
   draft.content.profile.websiteUrl = "https://neo.example.com";
+  draft.content.profile.phone = "138-0000-0000";
+  draft.content.profile.resumeSummary = "简洁的职业概要。";
+  draft.content.projects[0].showInResume = false;
+  draft.content.experiences[0].kind = "work";
+  draft.content.resume = {
+    sections: [
+      { id: "projects", visible: true },
+      { id: "experiences", visible: true },
+      { id: "skills", visible: true },
+      { id: "summary", visible: true },
+      { id: "education", visible: false },
+    ],
+    showProjectImages: false,
+    showAvailability: false,
+  };
   draft.content.experiences.pop();
   draft.content.skills.reverse();
   const res = await req("/api/admin/content", "PUT", {
@@ -178,7 +234,12 @@ test("publish supports editing, ordering, addition and deletion, and updates pub
   const data = (await (await req("/api/content")).json()).content;
   assert.equal(data.profile.name, "Published Name");
   assert.equal(data.profile.websiteUrl, "https://neo.example.com");
+  assert.equal(data.profile.phone, "138-0000-0000");
+  assert.equal(data.profile.resumeSummary, "简洁的职业概要。");
   assert.equal(data.projects[0].id, "new-project");
+  assert.equal(data.projects[0].showInResume, false);
+  assert.equal(data.resume.showProjectImages, false);
+  assert.equal(data.resume.sections[0].id, "projects");
   assert.equal(data.experiences.length, 2);
   assert.equal(data.skills[0].id, original.skills.at(-1).id);
 });

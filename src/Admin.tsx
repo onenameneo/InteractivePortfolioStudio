@@ -1,12 +1,31 @@
+import { DragDropProvider } from "@dnd-kit/react";
+import { isSortable, useSortable } from "@dnd-kit/react/sortable";
+import { ChevronDown, GripVertical } from "lucide-react";
+import { useEffect, useId, useState, type ReactNode, type Ref } from "react";
 import Icon from "./Icon";
-import { useEffect, useState } from "react";
-import { api, type Content } from "./types";
+import {
+  api,
+  type Content,
+  type ResumeConfig,
+  type ResumeSectionConfig,
+} from "./types";
+import {
+  experienceKind,
+  normalizeResumeConfig,
+  RESUME_SECTION_META,
+} from "./resume-export";
 import "./admin.css";
 type Section = keyof Content;
+type ListSection = "projects" | "experiences" | "skills" | "interests";
+const isListSection = (s: Section): s is ListSection =>
+  s !== "profile" && s !== "resume";
 type Field = {
   key: string;
   label: string;
-  type?: "textarea" | "url" | "email" | "checkbox" | "color" | "file";
+  type?: "textarea" | "url" | "email" | "checkbox" | "color" | "file" | "select";
+  options?: ReadonlyArray<{ value: string; label: string }>;
+  defaultChecked?: boolean;
+  defaultValue?: (record: Record<string, unknown>) => string;
   hint?: string;
   required?: boolean;
 };
@@ -16,8 +35,9 @@ const labels: Record<Section, string> = {
   experiences: "经历与教育",
   skills: "技能工具",
   interests: "生活与兴趣",
+  resume: "简历设置",
 };
-const fields: Record<Section, Field[]> = {
+const fields: Record<Exclude<Section, "resume">, Field[]> = {
   profile: [
     { key: "name", label: "显示姓名", required: true },
     { key: "role", label: "职业定位", required: true },
@@ -30,8 +50,19 @@ const fields: Record<Section, Field[]> = {
     },
     { key: "intro", label: "首页自我介绍", type: "textarea" },
     { key: "about", label: "关于我", type: "textarea" },
+    {
+      key: "resumeSummary",
+      label: "简历个人简介",
+      type: "textarea",
+      hint: "选填，用于简历顶部的职业概要；留空时自动使用「关于我」。",
+    },
     { key: "location", label: "所在地" },
     { key: "email", label: "联系邮箱", type: "email" },
+    {
+      key: "phone",
+      label: "联系电话",
+      hint: "选填，仅在简历页与导出文件中显示，不在首页公开。",
+    },
     { key: "availability", label: "合作状态" },
     { key: "github", label: "GitHub 链接", type: "url" },
     {
@@ -84,10 +115,35 @@ const fields: Record<Section, Field[]> = {
       hint: "上传后显示在项目详情内容中，不会替换设计封面；支持 JPG、PNG、WebP、GIF，单张不超过 8MB。",
     },
     { key: "color", label: "封面配色", type: "color" },
+    {
+      key: "showInResume",
+      label: "在简历中显示",
+      type: "checkbox",
+      defaultChecked: true,
+      hint: "关闭后仅在首页作品区展示，不出现在简历与导出文件中。",
+    },
   ],
   experiences: [
     { key: "company", label: "公司 / 学校 / 组织", required: true },
     { key: "position", label: "职位 / 专业", required: true },
+    {
+      key: "kind",
+      label: "经历类型",
+      type: "select",
+      options: [
+        { value: "work", label: "工作经历" },
+        { value: "education", label: "教育背景" },
+      ],
+      defaultValue: (record) =>
+        experienceKind({
+          id: String(record.id ?? ""),
+          kind:
+            record.kind === "work" || record.kind === "education"
+              ? record.kind
+              : undefined,
+        }),
+      hint: "首页和简历会按类型将工作经历与教育背景分开展示。",
+    },
     { key: "period", label: "时间段", hint: "例如 2024 — 至今" },
     { key: "summary", label: "经历描述", type: "textarea" },
   ],
@@ -118,17 +174,216 @@ const templates = {
     link: "",
     coverText: "",
     coverUrl: "",
+    showInResume: true,
     color: "sage",
   },
   experiences: {
     company: "新的经历",
     position: "职位 / 专业",
+    kind: "work",
     period: "",
     summary: "",
   },
   skills: { title: "新的能力", items: "", description: "" },
   interests: { title: "新的兴趣", description: "" },
 };
+function SortableEditor({
+  onMove,
+  children,
+}: {
+  onMove: (from: number, to: number) => void;
+  children: ReactNode;
+}) {
+  return (
+    <DragDropProvider
+      onDragEnd={({ canceled, operation: { source } }) => {
+        if (!canceled && isSortable(source))
+          onMove(source.initialIndex, source.index);
+      }}
+    >
+      {children}
+    </DragDropProvider>
+  );
+}
+
+function SortHandle({
+  label,
+  helpId,
+  handleRef,
+}: {
+  label: string;
+  helpId: string;
+  handleRef: Ref<HTMLButtonElement>;
+}) {
+  return (
+    <button
+      type="button"
+      className="icon-btn sort-handle"
+      ref={handleRef}
+      aria-label={`拖动排序：${label}`}
+      aria-describedby={helpId}
+    >
+      <GripVertical size={18} aria-hidden="true" />
+    </button>
+  );
+}
+
+function SortButtons({
+  label,
+  index,
+  count,
+  onMove,
+}: {
+  label: string;
+  index: number;
+  count: number;
+  onMove: (from: number, to: number) => void;
+}) {
+  return (
+    <div className="item-actions">
+      <button
+        type="button"
+        className="icon-btn"
+        disabled={index === 0}
+        aria-label={`上移 ${label}`}
+        onClick={() => onMove(index, index - 1)}
+      >
+        <Icon name="arrow-up" size={15} />
+      </button>
+      <button
+        type="button"
+        className="icon-btn"
+        disabled={index === count - 1}
+        aria-label={`下移 ${label}`}
+        onClick={() => onMove(index, index + 1)}
+      >
+        <Icon name="arrow-down" size={15} />
+      </button>
+    </div>
+  );
+}
+
+function moveItem(items: unknown[], from: number, to: number) {
+  if (from < 0 || from >= items.length || to < 0 || to >= items.length) return;
+  const [item] = items.splice(from, 1);
+  items.splice(to, 0, item);
+}
+
+function EditorItem({
+  id,
+  label,
+  index,
+  count,
+  busy,
+  expanded,
+  onToggle,
+  onMove,
+  children,
+}: {
+  id: string;
+  label: string;
+  index: number;
+  count: number;
+  busy: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+  onMove: (from: number, to: number) => void;
+  children: ReactNode;
+}) {
+  const panelId = useId();
+  const { ref, handleRef, isDragging } = useSortable({
+    id,
+    index,
+    disabled: busy,
+  });
+  return (
+    <li
+      className="editor-card editor-item"
+      ref={ref}
+      data-dragging={isDragging}
+    >
+      <header>
+        <SortHandle
+          label={label}
+          helpId="editor-sort-help"
+          handleRef={handleRef}
+        />
+        <button
+          type="button"
+          className="editor-item-toggle"
+          aria-expanded={expanded}
+          aria-controls={panelId}
+          onClick={onToggle}
+        >
+          <span className="item-number" aria-hidden="true">
+            {String(index + 1).padStart(2, "0")}
+          </span>
+          <strong>{label}</strong>
+          <ChevronDown size={16} aria-hidden="true" />
+        </button>
+        <SortButtons
+          label={label}
+          index={index}
+          count={count}
+          onMove={onMove}
+        />
+      </header>
+      <div id={panelId} hidden={!expanded}>
+        {expanded && children}
+      </div>
+    </li>
+  );
+}
+
+function ResumeModule({
+  entry,
+  index,
+  count,
+  busy,
+  onMove,
+  onVisibility,
+}: {
+  entry: ResumeSectionConfig;
+  index: number;
+  count: number;
+  busy: boolean;
+  onMove: (from: number, to: number) => void;
+  onVisibility: (visible: boolean) => void;
+}) {
+  const { ref, handleRef, isDragging } = useSortable({
+    id: entry.id,
+    index,
+    disabled: busy,
+  });
+  const meta = RESUME_SECTION_META.find((item) => item.id === entry.id)!;
+  return (
+    <li className="resume-config-row" ref={ref} data-dragging={isDragging}>
+      <SortHandle
+        label={meta.label}
+        helpId="resume-sort-help"
+        handleRef={handleRef}
+      />
+      <label className="resume-config-toggle">
+        <input
+          type="checkbox"
+          checked={entry.visible}
+          onChange={(e) => onVisibility(e.currentTarget.checked)}
+        />
+        <span>
+          <strong>{meta.label}</strong>
+          <small>{meta.hint}</small>
+        </span>
+      </label>
+      <SortButtons
+        label={meta.label}
+        index={index}
+        count={count}
+        onMove={onMove}
+      />
+    </li>
+  );
+}
+
 export default function Admin() {
   const [content, setContent] = useState<Content | null>(null),
     [revision, setRevision] = useState(0),
@@ -140,7 +395,10 @@ export default function Admin() {
     [notice, setNotice] = useState(""),
     [error, setError] = useState(""),
     [publishedAt, setPublishedAt] = useState(""),
-    [removeId, setRemoveId] = useState<string | null>(null);
+    [removeId, setRemoveId] = useState<string | null>(null),
+    [expandedItems, setExpandedItems] = useState<
+      Partial<Record<ListSection, string[]>>
+    >({});
   const load = () =>
     api("/api/admin/content")
       .then((v) => {
@@ -188,9 +446,19 @@ export default function Admin() {
       const next = structuredClone(old);
       if (section === "profile")
         (next.profile as unknown as Record<string, unknown>)[key] = value;
-      else
+      else if (isListSection(section))
         (next[section][index!] as unknown as Record<string, unknown>)[key] =
           value;
+      return next;
+    });
+    setDirty(true);
+    setNotice("");
+  };
+  const editResume = (updater: (current: ResumeConfig) => ResumeConfig) => {
+    setContent((old) => {
+      if (!old) return old;
+      const next = structuredClone(old);
+      next.resume = updater(normalizeResumeConfig(old.resume));
       return next;
     });
     setDirty(true);
@@ -220,36 +488,42 @@ export default function Admin() {
     }
   };
   const add = () => {
-    if (section === "profile") return;
+    if (!isListSection(section)) return;
+    const id = crypto.randomUUID();
     setContent((old) => {
       const n = structuredClone(old!);
-      (n[section] as unknown[]).push({
-        ...templates[section],
-        id: crypto.randomUUID(),
-      });
+      (n[section] as unknown[]).push({ ...templates[section], id });
       return n;
     });
+    setExpandedItems((old) => ({
+      ...old,
+      [section]: [...(old[section] ?? []), id],
+    }));
     setDirty(true);
   };
   const remove = (id: string) => {
-    if (section === "profile") return;
+    if (!isListSection(section)) return;
     setContent((old) => {
       const n = structuredClone(old!);
       (n[section] as unknown) = n[section].filter((x) => x.id !== id);
       return n;
     });
+    setExpandedItems((old) => ({
+      ...old,
+      [section]: old[section]?.filter((itemId) => itemId !== id),
+    }));
     setDirty(true);
     setRemoveId(null);
   };
-  const move = (index: number, delta: number) => {
-    if (section === "profile") return;
+  const move = (from: number, to: number) => {
+    if (busy || from === to || !isListSection(section)) return;
     setContent((old) => {
       const n = structuredClone(old!);
-      const list = n[section];
-      [list[index], list[index + delta]] = [list[index + delta], list[index]];
+      moveItem(n[section], from, to);
       return n;
     });
     setDirty(true);
+    setNotice("");
   };
   const logout = async () => {
     if (dirty && !confirm("有未保存的修改，仍然退出？")) return;
@@ -296,7 +570,12 @@ export default function Admin() {
   };
   const field = (f: Field, record: Record<string, unknown>, index?: number) => {
     const id = `${section}-${index ?? "profile"}-${f.key}`;
-    const currentValue = String(record[f.key] ?? "");
+    const currentValue = String(
+      record[f.key] ?? (f.defaultValue ? f.defaultValue(record) : ""),
+    );
+    const checked = f.defaultChecked
+      ? record[f.key] !== false
+      : Boolean(record[f.key]);
     return (
       <div
         className={`field ${f.type === "textarea" ? "wide" : ""} ${f.type === "checkbox" ? "checkbox-field wide" : ""}`}
@@ -310,9 +589,21 @@ export default function Admin() {
           <input
             id={id}
             type="checkbox"
-            checked={Boolean(record[f.key])}
+            checked={checked}
             onChange={(e) => edit(f.key, e.target.checked, index)}
           />
+        ) : f.type === "select" ? (
+          <select
+            id={id}
+            value={currentValue}
+            onChange={(e) => edit(f.key, e.target.value, index)}
+          >
+            {(f.options || []).map((option) => (
+              <option value={option.value} key={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         ) : f.type === "file" ? (
           <div className="image-field">
             {currentValue && (
@@ -425,7 +716,24 @@ export default function Admin() {
         </span>
       </main>
     );
-  const items = section === "profile" ? [] : content[section];
+  const items = isListSection(section) ? content[section] : [];
+  const expandedIds = isListSection(section)
+    ? (expandedItems[section] ?? [])
+    : [];
+  const setExpandedIds = (ids: string[]) => {
+    if (!isListSection(section)) return;
+    setExpandedItems((old) => ({ ...old, [section]: ids }));
+    if (removeId && !ids.includes(removeId)) setRemoveId(null);
+  };
+  const resumeConfig = normalizeResumeConfig(content.resume);
+  const moveResumeModule = (from: number, to: number) => {
+    if (busy || from === to) return;
+    editResume((current) => {
+      const sections = [...current.sections];
+      moveItem(sections, from, to);
+      return { ...current, sections };
+    });
+  };
   return (
     <div className="admin-layout">
       <aside className="admin-sidebar">
@@ -447,13 +755,16 @@ export default function Admin() {
             >
               <span>0{i + 1}</span>
               {labels[key]}
-              {key !== "profile" && <b>{content[key].length}</b>}
+              {isListSection(key) && <b>{content[key].length}</b>}
             </button>
           ))}
         </nav>
         <div className="admin-sidebar-bottom">
           <a href="/" target="_blank" rel="noreferrer">
             查看已发布网站 <Icon name="arrow-up-right" size={14} />
+          </a>
+          <a href="/resume" target="_blank" rel="noreferrer">
+            预览在线简历 <Icon name="arrow-up-right" size={14} />
           </a>
           <button onClick={exportJSON}>
             导出内容备份 <Icon name="arrow-down" size={14} />
@@ -499,10 +810,12 @@ export default function Admin() {
               <p>
                 {section === "profile"
                   ? "在这里介绍你自己。内容会自动同步到首页、联系区域与简历。"
-                  : "管理条目与展示顺序。保存草稿后，点击发布才会更新公开网站。"}
+                  : section === "resume"
+                    ? "调整简历模块顺序、显隐与导出细节。网页预览、PDF 打印与 Markdown 导出会自动保持一致。"
+                    : "管理条目与展示顺序。保存草稿后，点击发布才会更新公开网站。"}
               </p>
             </div>
-            {section !== "profile" && (
+            {isListSection(section) ? (
               <button
                 className="solid-button"
                 onClick={add}
@@ -510,7 +823,16 @@ export default function Admin() {
               >
                 <Icon name="plus" size={16} /> 添加条目
               </button>
-            )}
+            ) : section === "resume" ? (
+              <a
+                className="outline-button"
+                href="/resume"
+                target="_blank"
+                rel="noreferrer"
+              >
+                预览简历 <Icon name="arrow-up-right" size={14} />
+              </a>
+            ) : null}
           </div>
           {content.profile.demo && (
             <div className="admin-demo">
@@ -551,68 +873,178 @@ export default function Admin() {
                   )}
                 </div>
               </section>
-            ) : items.length ? (
-              items.map((item, index) => (
-                <section className="editor-card" key={item.id}>
-                  <header>
-                    <div>
-                      <span className="item-number">
-                        {String(index + 1).padStart(2, "0")}
-                      </span>
-                      <strong>
-                        {"title" in item
-                          ? item.title
-                          : "company" in item
-                            ? item.company
-                            : ""}
-                      </strong>
-                    </div>
-                    <div className="item-actions">
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        disabled={index === 0}
-                        aria-label={`上移第 ${index + 1} 项`}
-                        onClick={() => move(index, -1)}
-                      >
-                        <Icon name="arrow-up" size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        disabled={index === items.length - 1}
-                        aria-label={`下移第 ${index + 1} 项`}
-                        onClick={() => move(index, 1)}
-                      >
-                        <Icon name="arrow-down" size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        className="delete-button"
-                        onClick={() => setRemoveId(item.id)}
-                      >
-                        <Icon name="trash" size={14} /> 删除
-                      </button>
-                    </div>
-                  </header>
-                  {removeId === item.id && (
-                    <div className="delete-confirm" role="alert">
-                      <span>删除此条目？保存或发布后生效。</span>
-                      <button onClick={() => remove(item.id)}>确认删除</button>
-                      <button onClick={() => setRemoveId(null)}>取消</button>
-                    </div>
-                  )}
+            ) : section === "resume" ? (
+              <>
+                <section className="editor-card">
+                  <h2 className="resume-config-title">模块顺序与显隐</h2>
+                  <p id="resume-sort-help">
+                    拖动左侧手柄排序。键盘可按空格拾取、方向键移动，再按空格放下，或按
+                    Esc 取消。勾选模块即可显示。
+                  </p>
+                  <SortableEditor onMove={moveResumeModule}>
+                    <ol className="resume-config-list">
+                      {resumeConfig.sections.map((entry, index) => (
+                        <ResumeModule
+                          key={entry.id}
+                          entry={entry}
+                          index={index}
+                          count={resumeConfig.sections.length}
+                          busy={busy}
+                          onMove={moveResumeModule}
+                          onVisibility={(visible) =>
+                            editResume((current) => ({
+                              ...current,
+                              sections: current.sections.map((item) =>
+                                item.id === entry.id
+                                  ? { ...item, visible }
+                                  : item,
+                              ),
+                            }))
+                          }
+                        />
+                      ))}
+                    </ol>
+                  </SortableEditor>
+                </section>
+                <section className="editor-card">
+                  <h2 className="resume-config-title">展示细节</h2>
                   <div className="editor-grid">
-                    {fields[section].map((f) =>
-                      field(
-                        f,
-                        item as unknown as Record<string, unknown>,
-                        index,
-                      ),
-                    )}
+                    <div className="field checkbox-field wide">
+                      <label htmlFor="resume-showProjectImages">
+                        在简历中显示项目配图
+                      </label>
+                      <input
+                        id="resume-showProjectImages"
+                        type="checkbox"
+                        checked={resumeConfig.showProjectImages}
+                        onChange={(e) =>
+                          editResume((current) => ({
+                            ...current,
+                            showProjectImages: e.target.checked,
+                          }))
+                        }
+                      />
+                      <small>
+                        开启后会展示项目详情图片；导出紧凑版 A4 PDF 时建议关闭。
+                      </small>
+                    </div>
+                    <div className="field checkbox-field wide">
+                      <label htmlFor="resume-showAvailability">
+                        在简历头部显示合作 / 求职状态
+                      </label>
+                      <input
+                        id="resume-showAvailability"
+                        type="checkbox"
+                        checked={resumeConfig.showAvailability}
+                        onChange={(e) =>
+                          editResume((current) => ({
+                            ...current,
+                            showAvailability: e.target.checked,
+                          }))
+                        }
+                      />
+                      <small>
+                        控制是否在简历头部展示个人资料中的「合作状态」。
+                      </small>
+                    </div>
                   </div>
                 </section>
-              ))
+              </>
+            ) : items.length ? (
+              <>
+                <div className="editor-list-tools">
+                  <p id="editor-sort-help">
+                    拖动左侧手柄排序，点击条目标题展开或折叠。键盘可按空格拾取、方向键移动、空格放下，或按
+                    Esc 取消。
+                  </p>
+                  <div>
+                    <button
+                      type="button"
+                      className="outline-button"
+                      disabled={expandedIds.length === items.length}
+                      onClick={() =>
+                        setExpandedIds(items.map((item) => item.id))
+                      }
+                    >
+                      全部展开
+                    </button>
+                    <button
+                      type="button"
+                      className="outline-button"
+                      disabled={expandedIds.length === 0}
+                      onClick={() => setExpandedIds([])}
+                    >
+                      全部折叠
+                    </button>
+                  </div>
+                </div>
+                <SortableEditor key={section} onMove={move}>
+                  <ol className="editor-list">
+                    {items.map((item, index) => {
+                      const expanded = expandedIds.includes(item.id);
+                      const label =
+                        ("title" in item ? item.title : item.company) ||
+                        "未命名条目";
+                      return (
+                        <EditorItem
+                          key={item.id}
+                          id={item.id}
+                          label={label}
+                          index={index}
+                          count={items.length}
+                          busy={busy}
+                          expanded={expanded}
+                          onMove={move}
+                          onToggle={() =>
+                            setExpandedIds(
+                              expanded
+                                ? expandedIds.filter((id) => id !== item.id)
+                                : [...expandedIds, item.id],
+                            )
+                          }
+                        >
+                          <div className="editor-grid">
+                            {fields[section].map((f) =>
+                              field(
+                                f,
+                                item as unknown as Record<string, unknown>,
+                                index,
+                              ),
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            className="delete-button"
+                            aria-expanded={removeId === item.id}
+                            onClick={() =>
+                              setRemoveId(removeId === item.id ? null : item.id)
+                            }
+                          >
+                            <Icon name="trash" size={14} /> 删除
+                          </button>
+                          {removeId === item.id && (
+                            <div className="delete-confirm" role="alert">
+                              <span>删除此条目？保存或发布后生效。</span>
+                              <button
+                                type="button"
+                                onClick={() => remove(item.id)}
+                              >
+                                确认删除
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setRemoveId(null)}
+                              >
+                                取消
+                              </button>
+                            </div>
+                          )}
+                        </EditorItem>
+                      );
+                    })}
+                  </ol>
+                </SortableEditor>
+              </>
             ) : (
               <div className="editor-empty">
                 <span>

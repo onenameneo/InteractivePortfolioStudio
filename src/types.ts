@@ -4,8 +4,10 @@ export interface Profile {
   headline: string;
   intro: string;
   about: string;
+  resumeSummary?: string;
   location: string;
   email: string;
+  phone?: string;
   availability: string;
   github: string;
   websiteUrl: string;
@@ -24,14 +26,17 @@ export interface Project {
   link: string;
   coverText?: string;
   coverUrl?: string;
+  showInResume?: boolean;
   color: "sage" | "clay" | "blue";
 }
+export type ExperienceKind = "work" | "education";
 export interface Experience {
   id: string;
   company: string;
   position: string;
   period: string;
   summary: string;
+  kind?: ExperienceKind;
 }
 export interface Skill {
   id: string;
@@ -44,12 +49,28 @@ export interface Interest {
   title: string;
   description: string;
 }
+export type ResumeSectionId =
+  | "summary"
+  | "skills"
+  | "experiences"
+  | "projects"
+  | "education";
+export interface ResumeSectionConfig {
+  id: ResumeSectionId;
+  visible: boolean;
+}
+export interface ResumeConfig {
+  sections: ResumeSectionConfig[];
+  showProjectImages: boolean;
+  showAvailability: boolean;
+}
 export interface Content {
   profile: Profile;
   projects: Project[];
   experiences: Experience[];
   skills: Skill[];
   interests: Interest[];
+  resume?: ResumeConfig;
 }
 export async function api(path: string, options: RequestInit = {}) {
   const headers = new Headers(options.headers);

@@ -48,6 +48,37 @@ const list = (schema) =>
       (items) => new Set(items.map((x) => x.id)).size === items.length,
       "列表 ID 不可重复",
     );
+const resumeSectionIds = [
+  "summary",
+  "skills",
+  "experiences",
+  "projects",
+  "education",
+];
+const defaultResumeSections = resumeSectionIds.map((id) => ({
+  id,
+  visible: true,
+}));
+const resumeSchema = z
+  .object({
+    sections: z
+      .array(
+        z
+          .object({
+            id: z.enum(resumeSectionIds),
+            visible: z.boolean(),
+          })
+          .strict(),
+      )
+      .length(resumeSectionIds.length)
+      .refine(
+        (items) => new Set(items.map((x) => x.id)).size === resumeSectionIds.length,
+        "简历模块不可重复",
+      ),
+    showProjectImages: z.boolean(),
+    showAvailability: z.boolean(),
+  })
+  .strict();
 export const contentSchema = z
   .object({
     profile: z
@@ -57,8 +88,10 @@ export const contentSchema = z
         headline: required,
         intro: text,
         about: text,
+        resumeSummary: text.optional().default(""),
         location: short,
         email: z.union([z.literal(""), z.email()]),
+        phone: short.optional().default(""),
         availability: short,
         github: url,
         websiteUrl: url.default(""),
@@ -80,6 +113,7 @@ export const contentSchema = z
           link: url,
           coverText: short.optional().default(""),
           coverUrl: imageUrl.optional().default(""),
+          showInResume: z.boolean().optional().default(true),
           color: z.enum(["sage", "clay", "blue"]),
         })
         .strict(),
@@ -92,6 +126,7 @@ export const contentSchema = z
           position: required,
           period: short,
           summary: text,
+          kind: z.enum(["work", "education"]).optional().default("work"),
         })
         .strict(),
     ),
@@ -103,6 +138,11 @@ export const contentSchema = z
     interests: list(
       z.object({ ...item, title: required, description: text }).strict(),
     ),
+    resume: resumeSchema.optional().default({
+      sections: defaultResumeSections,
+      showProjectImages: true,
+      showAvailability: true,
+    }),
   })
   .strict();
 export const seed = {
@@ -114,8 +154,10 @@ export const seed = {
       "你好，我是 Neo。喜欢把好奇心变成想法，再把想法变成可以触碰的作品。欢迎来到我的数字工作室。",
     about:
       "我关注技术与设计相遇的地方。享受从一个模糊的问题出发，梳理逻辑、雕琢细节，直到做出让人愿意使用的产品。工作之外，用阅读、摄影和散步保持好奇。",
+    resumeSummary: "",
     location: "中国 · 上海",
     email: "hello@example.com",
+    phone: "",
     availability: "对有趣的合作保持开放",
     github: "",
     websiteUrl: "",
@@ -193,6 +235,7 @@ export const seed = {
       period: "2025 — 至今",
       summary:
         "示例经历：围绕 AI 工具、创意编程与个人效率开展独立项目，从需求梳理到上线迭代，尝试更完整的产品交付。",
+      kind: "work",
     },
     {
       id: "e-product",
@@ -201,6 +244,7 @@ export const seed = {
       period: "2023 — 2025",
       summary:
         "示例经历：参与核心产品界面开发，与设计和后端协作，持续优化组件复用、交互一致性与使用体验。",
+      kind: "work",
     },
     {
       id: "e-study",
@@ -209,6 +253,7 @@ export const seed = {
       period: "2019 — 2023",
       summary:
         "示例教育经历：学习软件工程与交互设计，通过课程项目和开源实践，建立从想法到实现的基础能力。",
+      kind: "education",
     },
   ],
   skills: [
@@ -248,4 +293,9 @@ export const seed = {
       description: "一杯手冲咖啡，一张唱片，一段没有目的的散步。",
     },
   ],
+  resume: {
+    sections: defaultResumeSections,
+    showProjectImages: true,
+    showAvailability: true,
+  },
 };

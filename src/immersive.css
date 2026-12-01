@@ -159,9 +159,6 @@
 .immersive .hero .demo-note {
   display: block;
 }
-.immersive .hero .scroll-prompt {
-  margin-top: 35px;
-}
 .immersive .story-section h2 {
   font-size: clamp(44px, 4.5vw, 66px);
 }
@@ -298,9 +295,6 @@
   }
   .immersive .hero .hero-actions {
     gap: 18px;
-  }
-  .immersive .hero .scroll-prompt {
-    margin-top: 24px;
   }
   .immersive .hero .eyebrow {
     font-size: 6px;

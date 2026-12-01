@@ -193,7 +193,7 @@ export default function Room(props: Props) {
     const screen = new T.Mesh(new T.PlaneGeometry(1.32, 0.75), screenMat);
     screen.position.set(0, 0.67, 0.056);
     computer.add(screen);
-    interactive(computer, 1);
+    interactive(computer, 2);
     // Keyboard, mouse, notebook, mug.
     box(0.81, 0.035, 0.27, "#ece6d4", -0.55, 1.34, -0.85);
     for (let row = 0; row < 3; row++)
@@ -240,7 +240,7 @@ export default function Room(props: Props) {
         board,
       );
     }
-    interactive(board, 2);
+    interactive(board, 3);
     // Wall shelf and books on left wall.
     const shelf = new T.Group();
     root.add(shelf);
@@ -261,7 +261,7 @@ export default function Room(props: Props) {
         if (i === 6) book.rotation.x = 0.13;
       }
     }
-    interactive(shelf, 3);
+    interactive(shelf, 1);
     // Framed print on left wall.
     box(0.08, 0.83, 0.69, "#7e654c", -2.89, 1.42, 0.93);
     box(0.09, 0.72, 0.58, "#eee6d3", -2.84, 1.42, 0.93);
@@ -420,17 +420,17 @@ export default function Room(props: Props) {
     resize();
     const poses = [
       { p: [8, 6.5, 10], t: [0, 1.2, 0], s: 6.8, framing: -0.15 },
+      { p: [7, 3.8, 4.5], t: [-1.9, 2, -0.75], s: 4.8, framing: 0.2 },
       { p: [2.7, 3.2, 8], t: [-0.45, 1.65, -1.1], s: 4.7, framing: 0.2 },
       { p: [1, 3.8, 8], t: [-1.25, 2.3, -1.5], s: 4.5, framing: -0.21 },
-      { p: [7, 3.8, 4.5], t: [-1.9, 2, -0.75], s: 4.8, framing: 0.2 },
       { p: [4.2, 3.2, 8], t: [1.3, 1.8, -1.8], s: 4.3, framing: -0.19 },
     ];
     // Portrait shots deliberately crop the room around each chapter's subject.
     const mobilePoses = [
       { p: [8, 6.5, 10], t: [0, 1.35, -0.3], s: 7.4, framing: 0 },
+      { p: [5, 3.8, 3], t: [-2.5, 2.45, -0.85], s: 3.8, framing: 0 },
       { p: [1.8, 3.3, 8], t: [-0.65, 1.8, -1.25], s: 3.7, framing: 0 },
       { p: [0.2, 3.6, 7], t: [-1.45, 2.65, -2], s: 3.6, framing: 0 },
-      { p: [5, 3.8, 3], t: [-2.5, 2.45, -0.85], s: 3.8, framing: 0 },
       { p: [6, 4, 8], t: [1.45, 1.85, -1.5], s: 4.8, framing: 0 },
     ];
     const pos = new T.Vector3(8, 6.5, 10),
@@ -503,8 +503,8 @@ export default function Room(props: Props) {
         0.06,
       );
       const index =
-        progress > 0.8 && progress < 1.9
-          ? 1 + Math.min(2, Math.floor((progress - 0.8) * 3))
+        progress > 1.8 && progress < 2.9
+          ? 1 + Math.min(2, Math.floor((progress - 1.8) * 3))
           : 0;
       if (index !== screenIndex) {
         screenMat.map = screenTextures[index];

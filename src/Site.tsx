@@ -7,17 +7,44 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { api, type Content, type Project } from "./types";
+import {
+  api,
+  type Content,
+  type Project,
+  type ResumeSectionId,
+} from "./types";
 import Icon from "./Icon";
-import { resumeMarkdown } from "./resume-export";
+import {
+  buildResumeView,
+  experienceKind,
+  resumeMarkdown,
+} from "./resume-export";
 const Room = lazy(() => import("./Room"));
 const chapters = [
   ["hello", "初次见面", "THE STUDIO"],
+  ["toolbox", "技能", "CORE SKILLS"],
   ["work", "项目", "SELECTED WORK"],
-  ["story", "一路走来", "THE JOURNEY"],
-  ["toolbox", "工具与灵感", "THE TOOLBOX"],
+  ["story", "经历", "THE JOURNEY"],
   ["contact", "保持联系", "SAY HELLO"],
 ];
+function readInitialContent(): Content | null {
+  const el = document.getElementById("initial-content");
+  if (!el?.textContent) return null;
+  try {
+    return JSON.parse(el.textContent) as Content;
+  } catch {
+    return null;
+  }
+}
+function projectFromHash(projects: Project[], hash = location.hash) {
+  if (!hash.startsWith("#project-")) return null;
+  try {
+    const id = decodeURIComponent(hash.slice(9));
+    return projects.find((item) => item.id === id) || null;
+  } catch {
+    return null;
+  }
+}
 function Chapter({
   id,
   className,
@@ -156,6 +183,7 @@ function ProjectDialog({
 }
 function Resume({ content }: { content: Content }) {
   const { profile: p } = content;
+  const view = buildResumeView(content);
   const exportRef = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const dismiss = (event: PointerEvent) => {
@@ -184,6 +212,104 @@ function Resume({ content }: { content: Content }) {
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     closeExport();
+  };
+  const renderSection = (id: ResumeSectionId) => {
+    switch (id) {
+      case "summary":
+        return (
+          <section className="resume-section" key={id}>
+            <h2>个人简介</h2>
+            <p className="resume-multiline">{view.summary}</p>
+          </section>
+        );
+      case "skills":
+        return (
+          <section className="resume-section" key={id}>
+            <h2>核心技能</h2>
+            <div className="resume-skills">
+              {view.skills.map((x) => (
+                <p key={x.id}>
+                  <strong>{x.title}</strong> — {x.items}
+                </p>
+              ))}
+            </div>
+          </section>
+        );
+      case "experiences":
+        return (
+          <section className="resume-section" key={id}>
+            <h2>工作经历</h2>
+            {view.workExperiences.map((x) => (
+              <article key={x.id}>
+                <h3>
+                  {x.company} · {x.position}
+                  {x.period && <small>{x.period}</small>}
+                </h3>
+                {x.summary && <p className="resume-multiline">{x.summary}</p>}
+              </article>
+            ))}
+          </section>
+        );
+      case "projects":
+        return (
+          <section className="resume-section" key={id}>
+            <h2>代表项目</h2>
+            {view.projects.map((x) => {
+              const meta = [x.role, x.stack].filter(Boolean).join(" · ");
+              return (
+                <article key={x.id}>
+                  <h3>
+                    {x.title}
+                    {x.year && <small>{x.year}</small>}
+                  </h3>
+                  {(meta || x.link) && (
+                    <p className="resume-project-meta">
+                      {meta && <span>{meta}</span>}
+                      {x.link && (
+                        <a
+                          className="resume-inline-link"
+                          href={x.link}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          访问项目
+                        </a>
+                      )}
+                    </p>
+                  )}
+                  {x.description && (
+                    <p className="resume-multiline">{x.description}</p>
+                  )}
+                  {view.config.showProjectImages && x.coverUrl && (
+                    <img
+                      className="resume-project-image"
+                      src={x.coverUrl}
+                      alt={`${x.title}项目图片`}
+                      loading="lazy"
+                    />
+                  )}
+                  {x.result && <p className="resume-multiline">{x.result}</p>}
+                </article>
+              );
+            })}
+          </section>
+        );
+      case "education":
+        return (
+          <section className="resume-section" key={id}>
+            <h2>教育背景</h2>
+            {view.educations.map((x) => (
+              <article className="resume-education-item" key={x.id}>
+                <h3>
+                  {x.company} · {x.position}
+                  {x.period && <small>{x.period}</small>}
+                </h3>
+                {x.summary && <p className="resume-multiline">{x.summary}</p>}
+              </article>
+            ))}
+          </section>
+        );
+    }
   };
   return (
     <main className="resume-page">
@@ -224,73 +350,48 @@ function Resume({ content }: { content: Content }) {
       {p.demo && (
         <p className="demo-note">示例简历 · 经历和项目信息待本人替换</p>
       )}
-      <h1>{p.name}</h1>
-      <p>
-        {p.role} · {p.location}
-      </p>
-      {p.email && <p>{p.email}</p>}
-      <p className="about-copy">{p.about}</p>
-      <h2>项目</h2>
-      {content.projects.map((x) => (
-        <article key={x.id}>
-          <h3>
-            {x.title} <small>{x.year}</small>
-          </h3>
-          <p>
-            {x.role} · {x.stack}
-          </p>
-          <p>{x.description}</p>
-          {x.coverUrl && (
-            <img
-              className="resume-project-image"
-              src={x.coverUrl}
-              alt={`${x.title}项目图片`}
-              loading="lazy"
-            />
-          )}
-          <p>{x.result}</p>
-        </article>
-      ))}
-      <h2>经历</h2>
-      {content.experiences.map((x) => (
-        <article key={x.id}>
-          <h3>
-            {x.company} · {x.position}
-          </h3>
-          <small>{x.period}</small>
-          <p>{x.summary}</p>
-        </article>
-      ))}
-      <h2>技能</h2>
-      {content.skills.map((x) => (
-        <p key={x.id}>
-          <strong>{x.title}</strong> — {x.items}
-        </p>
-      ))}
-      {(p.websiteUrl || p.github) && (
-        <div className="resume-links" aria-label="外部链接">
-          {p.websiteUrl && (
-            <a
-              className="resume-link"
-              href={p.websiteUrl}
-              target="_blank"
-              rel="noreferrer"
-            >
-              个人网站
-            </a>
-          )}
-          {p.github && (
-            <a className="resume-link" href={p.github}>
-              GitHub
-            </a>
+      <header className="resume-header">
+        <h1>{p.name}</h1>
+        <p className="resume-role">{p.role}</p>
+        <div className="resume-meta">
+          {p.location && <span>{p.location}</span>}
+          {p.email && <a href={`mailto:${p.email}`}>{p.email}</a>}
+          {p.phone && <a href={`tel:${p.phone}`}>{p.phone}</a>}
+          {view.config.showAvailability && p.availability && (
+            <span>{p.availability}</span>
           )}
         </div>
-      )}
+        {(p.websiteUrl || p.github) && (
+          <div className="resume-links" aria-label="外部链接">
+            {p.websiteUrl && (
+              <a
+                className="resume-link"
+                href={p.websiteUrl}
+                target="_blank"
+                rel="noreferrer"
+              >
+                个人网站
+              </a>
+            )}
+            {p.github && (
+              <a
+                className="resume-link"
+                href={p.github}
+                target="_blank"
+                rel="noreferrer"
+              >
+                GitHub
+              </a>
+            )}
+          </div>
+        )}
+      </header>
+      {view.sections.map(renderSection)}
     </main>
   );
 }
 export default function Site() {
-  const [content, setContent] = useState<Content | null>(null),
+  const [content, setContent] = useState<Content | null>(readInitialContent),
     [error, setError] = useState(""),
     [progress, setProgress] = useState(0),
     [navigationTarget, setNavigationTarget] = useState<number | null>(null),
@@ -334,10 +435,11 @@ export default function Site() {
     };
   }, []);
   useEffect(() => {
+    if (content) return;
     api("/api/content")
       .then((v) => setContent(v.content))
       .catch((e) => setError(e.message));
-  }, []);
+  }, [content]);
   useEffect(() => {
     const media = matchMedia("(prefers-reduced-motion: reduce)");
     const change = () => setReduced(media.matches);
@@ -354,10 +456,12 @@ export default function Site() {
       const y = window.scrollY + offset;
       let index = 0;
       for (let i = 0; i < nodes.length; i++)
-        if (y >= nodes[i].offsetTop) index = i;
-      const start = nodes[index].offsetTop;
-      const end =
-        nodes[index + 1]?.offsetTop ?? start + nodes[index].offsetHeight;
+        if (y >= nodes[i].getBoundingClientRect().top + window.scrollY)
+          index = i;
+      const start = nodes[index].getBoundingClientRect().top + window.scrollY;
+      const end = nodes[index + 1]
+        ? nodes[index + 1].getBoundingClientRect().top + window.scrollY
+        : start + nodes[index].offsetHeight;
       setProgress(
         Math.min(
           4,
@@ -382,40 +486,62 @@ export default function Site() {
     document
       .querySelectorAll(".chapter-panel")
       .forEach((panel) => observer.observe(panel));
-    const hashIndex = chapters.findIndex(
-      (chapter) => `#${chapter[0]}` === location.hash,
-    );
-    if (hashIndex > 0) {
+    const scrollToChapter = (index: number) => {
       const panel =
-        sections.current[hashIndex]?.querySelector<HTMLElement>(
-          ".chapter-panel",
-        );
+        sections.current[index]?.querySelector<HTMLElement>(".chapter-panel");
       if (panel)
         window.scrollTo(
           0,
-          sections.current[hashIndex]!.offsetTop +
-            panel.offsetTop -
-            (window.innerWidth <= 900
-              ? window.innerHeight * 0.32
-              : Math.min(window.innerHeight * 0.2, 170)),
+          panel.getBoundingClientRect().top + window.scrollY - 90,
         );
+    };
+    const initialProject = projectFromHash(content.projects);
+    if (initialProject) {
+      setSelected(initialProject);
+      scrollToChapter(2);
+    } else {
+      const hashIndex = chapters.findIndex(
+        (chapter) => `#${chapter[0]}` === location.hash,
+      );
+      if (hashIndex > 0) scrollToChapter(hashIndex);
     }
+    const onPopState = () => {
+      if (location.pathname === "/resume") return;
+      setSelected(projectFromHash(content.projects));
+    };
+    const onHashChange = (event: HashChangeEvent) => {
+      if (location.pathname === "/resume") return;
+      const match = projectFromHash(content.projects);
+      setSelected(match);
+      if (match) return;
+      try {
+        if (new URL(event.oldURL).hash.startsWith("#project-")) return;
+      } catch {
+        // Ignore malformed oldURL and fall through to chapter scroll.
+      }
+      const hashIndex = chapters.findIndex(
+        (chapter) => `#${chapter[0]}` === location.hash,
+      );
+      if (hashIndex > 0) scrollToChapter(hashIndex);
+      else if (location.hash === "#hello") window.scrollTo(0, 0);
+    };
+    window.addEventListener("popstate", onPopState);
+    window.addEventListener("hashchange", onHashChange);
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame.current);
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
+      window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("hashchange", onHashChange);
     };
   }, [content]);
   const navigate = (i: number) => {
     const node = sections.current[i];
     if (!node) return;
     const panel = node.querySelector(".chapter-panel") as HTMLElement;
-    const offset =
-      window.innerWidth <= 900
-        ? window.innerHeight * 0.32
-        : Math.min(window.innerHeight * 0.2, 170);
-    const destination = i === 0 ? 0 : node.offsetTop + panel.offsetTop - offset;
+    const destination =
+      i === 0 ? 0 : panel.getBoundingClientRect().top + window.scrollY - 90;
     cancelAnimationFrame(navigationFrame.current);
     setNavigationTarget(i);
     const from = window.scrollY;
@@ -444,7 +570,32 @@ export default function Site() {
     history.replaceState(null, "", `#${chapters[i][0]}`);
   };
   const active = navigationTarget ?? Math.min(4, Math.floor(progress));
-  const closeProject = useCallback(() => setSelected(null), []);
+  useEffect(() => {
+    if (
+      !content ||
+      location.pathname === "/resume" ||
+      navigationTarget !== null ||
+      selected ||
+      location.hash.startsWith("#project-")
+    )
+      return;
+    const next = active === 0 ? "" : `#${chapters[active][0]}`;
+    if (next && location.hash !== next) history.replaceState(null, "", next);
+    else if (!next && location.hash && location.hash !== "#hello")
+      history.replaceState(null, "", location.pathname + location.search);
+  }, [active, content, navigationTarget, selected]);
+  const openProject = useCallback((project: Project) => {
+    setSelected(project);
+    const hash = `#project-${encodeURIComponent(project.id)}`;
+    if (location.hash !== hash)
+      history.pushState({ project: project.id }, "", hash);
+  }, []);
+  const closeProject = useCallback(() => {
+    setSelected(null);
+    if (!location.hash.startsWith("#project-")) return;
+    if (history.state?.project) history.back();
+    else history.replaceState(null, "", "#work");
+  }, []);
   const copy = async () => {
     if (!content) return;
     try {
@@ -506,9 +657,31 @@ export default function Site() {
             </button>
           ))}
         </nav>
-        <button className="header-contact" onClick={() => navigate(4)}>
-          联系我
-        </button>
+        <div className="header-actions">
+          <div className="scene-controls">
+            <button
+              className="icon-btn"
+              aria-label={night ? "切换日间灯光" : "切换夜间灯光"}
+              aria-pressed={night}
+              title="切换灯光"
+              onClick={() => setNight((v) => !v)}
+            >
+              <Icon name={night ? "moon" : "sun"} size={18} />
+            </button>
+            <button
+              className="icon-btn"
+              aria-label={reduced ? "开启滚动镜头" : "固定总览视角"}
+              aria-pressed={reduced}
+              title="镜头动画"
+              onClick={() => setReduced((v) => !v)}
+            >
+              <Icon name={reduced ? "play" : "pause"} size={18} />
+            </button>
+          </div>
+          <button className="header-contact" onClick={() => navigate(4)}>
+            联系我
+          </button>
+        </div>
       </header>
       <aside className="scene-stage" aria-label="交互式房间">
         <div className="scene-topline">
@@ -545,34 +718,14 @@ export default function Site() {
                 {
                   [
                     "想法从这里开始",
-                    "每一个作品，都是一次探索",
-                    "把走过的路，变成向前的底气",
-                    "工具会变，好奇心不会",
+                    "从能力到完整交付",
+                    "用项目展示实践",
+                    "把经验变成向前的底气",
                     "下一段故事，也许和你有关",
                   ][active]
                 }
               </small>
             </div>
-          </div>
-          <div className="scene-controls">
-            <button
-              className="icon-btn"
-              aria-label={night ? "切换日间灯光" : "切换夜间灯光"}
-              aria-pressed={night}
-              title="切换灯光"
-              onClick={() => setNight((v) => !v)}
-            >
-              <Icon name={night ? "moon" : "sun"} size={18} />
-            </button>
-            <button
-              className="icon-btn"
-              aria-label={reduced ? "开启滚动镜头" : "固定总览视角"}
-              aria-pressed={reduced}
-              title="镜头动画"
-              onClick={() => setReduced((v) => !v)}
-            >
-              <Icon name={reduced ? "play" : "pause"} size={18} />
-            </button>
           </div>
         </div>
         <div className="scene-hint">
@@ -587,30 +740,39 @@ export default function Site() {
           }}
           className="story-section hero"
         >
-          <h1>
-            {p.headline.split("\n").map((line, i) => (
-              <span key={i}>{line}</span>
-            ))}
-          </h1>
+          <h1>{p.role}</h1>
 
+          <p className="hero-identity">
+            {p.name} · {p.location} · {p.availability}
+          </p>
           <p className="intro-text">{p.intro}</p>
-          <p className="role-line">{p.role}</p>
+          <div className="hero-skills" aria-label="核心技能">
+            {content.skills.map((skill) => (
+              <p key={skill.id}>
+                <strong>{skill.title}</strong>
+                <span>
+                  {skill.items
+                    .split(/[,，\n]/)
+                    .slice(0, 5)
+                    .join(" · ")}
+                </span>
+              </p>
+            ))}
+          </div>
           <div className="hero-actions">
-            <button className="solid-button" onClick={() => navigate(1)}>
-              查看作品
-            </button>
             <a
-              className="contact-link hero-external-link"
+              className="solid-button"
               href={p.resumeUrl || "/resume"}
               target="_blank"
               rel="noreferrer"
             >
-              <span className="contact-link-copy">
-                <small>PROFILE</small>
-                <strong>查看简历</strong>
-              </span>
-              <Icon name="arrow-up-right" size={14} />
+              查看简历
             </a>
+            {p.email && (
+              <a className="hero-email" href={`mailto:${p.email}`}>
+                联系我
+              </a>
+            )}
             {p.websiteUrl && (
               <a
                 className="contact-link hero-external-link"
@@ -642,99 +804,18 @@ export default function Site() {
           </div>
         </Chapter>
         <Chapter
-          id="work"
+          id="toolbox"
           sectionRef={(e) => {
             sections.current[1] = e;
           }}
-          className="story-section works"
-        >
-          <div className="section-kicker">
-            <span>01 / THE WORK</span>
-            <span>
-              {String(content.projects.length).padStart(2, "0")} PROJECTS
-            </span>
-          </div>
-          <h2>项目</h2>
-          <div className="project-list">
-            {content.projects.map((project, i) => (
-              <button
-                className="project-card"
-                key={project.id}
-                onClick={() => setSelected(project)}
-                aria-label={`查看项目：${project.title}`}
-              >
-                <ProjectArt project={project} />
-                <div className="project-heading">
-                  <div>
-                    <small>
-                      {String(i + 1).padStart(2, "0")} / {project.category}
-                    </small>
-                    <h3>{project.title}</h3>
-                  </div>
-                </div>
-                <p>{project.description}</p>
-                <div className="tags">
-                  {project.stack
-                    .split(/[,，]/)
-                    .filter(Boolean)
-                    .map((t, j) => (
-                      <span key={j}>{t.trim()}</span>
-                    ))}
-                </div>
-              </button>
-            ))}
-            {!content.projects.length && (
-              <p className="empty-public">新作品正在酝酿中，敬请期待。</p>
-            )}
-          </div>
-        </Chapter>
-        <Chapter
-          id="story"
-          sectionRef={(e) => {
-            sections.current[2] = e;
-          }}
           className="story-section"
         >
           <div className="section-kicker">
-            <span>02 / THE JOURNEY</span>
+            <span>01 / CORE SKILLS</span>
           </div>
-          <h2>工作经历</h2>
-          <p className="section-intro">每一段经历，都留下了一点新的自己。</p>
-          <div className="timeline">
-            {content.experiences.map((x, i) => (
-              <article key={x.id}>
-                <span className="timeline-dot" />
-                <small>
-                  {x.period}
-                  {i === 0 && <b> NOW</b>}
-                </small>
-                <h3>{x.position}</h3>
-                <div className="company">{x.company}</div>
-                <p>{x.summary}</p>
-              </article>
-            ))}
-          </div>
-          <div className="about-note">
-            <span>“</span>
-            <p className="about-copy">{p.about}</p>
-            <small>— {p.name}, ON THE WAY</small>
-          </div>
-        </Chapter>
-        <Chapter
-          id="toolbox"
-          sectionRef={(e) => {
-            sections.current[3] = e;
-          }}
-          className="story-section"
-        >
-          <div className="section-kicker">
-            <span>03 / THE TOOLBOX</span>
-          </div>
-          <h2>技能与兴趣</h2>
+          <h2>核心技能</h2>
           <p className="section-intro">
-            用合适的工具，把细节做好。
-            <br />
-            也给技术之外的生活，留一点空间。
+            从 Agent 应用到产品交付，关注完整工程实践。
           </p>
           <div className="skill-list">
             {content.skills.map((s) => (
@@ -768,6 +849,97 @@ export default function Site() {
               </div>
             </>
           )}
+        </Chapter>
+        <Chapter
+          id="work"
+          sectionRef={(e) => {
+            sections.current[2] = e;
+          }}
+          className="story-section works"
+        >
+          <div className="section-kicker">
+            <span>02 / THE WORK</span>
+            <span>
+              {String(content.projects.length).padStart(2, "0")} PROJECTS
+            </span>
+          </div>
+          <h2>项目</h2>
+          <div className="project-list">
+            {content.projects.map((project, i) => (
+              <button
+                className="project-card"
+                key={project.id}
+                onClick={() => openProject(project)}
+                aria-label={`查看项目：${project.title}`}
+              >
+                <ProjectArt project={project} />
+                <div className="project-heading">
+                  <div>
+                    <small>
+                      {String(i + 1).padStart(2, "0")} / {project.category}
+                    </small>
+                    <h3>{project.title}</h3>
+                  </div>
+                </div>
+                <p>{project.description}</p>
+                <p className="project-role">
+                  <strong>{project.role}</strong> · {project.result}
+                </p>
+                <div className="tags">
+                  {project.stack
+                    .split(/[,，]/)
+                    .filter(Boolean)
+                    .map((t, j) => (
+                      <span key={j}>{t.trim()}</span>
+                    ))}
+                </div>
+              </button>
+            ))}
+            {!content.projects.length && (
+              <p className="empty-public">新作品正在酝酿中，敬请期待。</p>
+            )}
+          </div>
+        </Chapter>
+        <Chapter
+          id="story"
+          sectionRef={(e) => {
+            sections.current[3] = e;
+          }}
+          className="story-section"
+        >
+          <div className="section-kicker">
+            <span>03 / THE JOURNEY</span>
+          </div>
+          <h2>工作经历</h2>
+          <p className="section-intro">每一段经历，都留下了一点新的自己。</p>
+          <div className="timeline">
+            {content.experiences
+              .filter((x) => experienceKind(x) === "work")
+              .map((x) => (
+                <article key={x.id}>
+                  <span className="timeline-dot" />
+                  <small>{x.period}</small>
+                  <h3>{x.position}</h3>
+                  <div className="company">{x.company}</div>
+                  <p>{x.summary}</p>
+                </article>
+              ))}
+          </div>
+          {content.experiences
+            .filter((x) => experienceKind(x) === "education")
+            .map((x) => (
+              <div className="education" key={x.id}>
+                <h3>教育背景</h3>
+                <p>
+                  {x.company} · {x.position} {x.period}
+                </p>
+              </div>
+            ))}
+          <div className="about-note">
+            <span>“</span>
+            <p className="about-copy">{p.about}</p>
+            <small>— {p.name}, ON THE WAY</small>
+          </div>
         </Chapter>
         <Chapter
           id="contact"
@@ -862,15 +1034,15 @@ export default function Site() {
         </Chapter>
       </main>
       <nav className="chapter-dock" data-active={active} aria-label="章节导航">
-        {chapters.map((c, i) => (
+        {chapters.slice(1, 4).map((c, i) => (
           <button
             key={c[0]}
             aria-label={c[1]}
-            aria-current={active === i ? "step" : undefined}
-            className={active === i ? "active" : ""}
-            onClick={() => navigate(i)}
+            aria-current={active === i + 1 ? "step" : undefined}
+            className={active === i + 1 ? "active" : ""}
+            onClick={() => navigate(i + 1)}
           >
-            <span>0{i + 1}</span>
+            <span>0{i + 2}</span>
             <b>{c[1]}</b>
           </button>
         ))}

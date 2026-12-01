@@ -372,27 +372,65 @@
   height: 23px;
   accent-color: #4f6b3f;
 }
-.editor-card > header {
+.editor-list-tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 25px;
-  padding-bottom: 19px;
-  border-bottom: 1px solid #e9ecdf;
-  gap: 15px;
+  gap: 12px;
+  margin-bottom: 16px;
 }
-.editor-card > header > div:first-child {
+.editor-list-tools > div {
   display: flex;
-  gap: 14px;
+  gap: 8px;
+}
+.editor-list-tools .outline-button {
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+.editor-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.editor-card.editor-item {
+  padding: 8px 12px;
+  margin-bottom: 10px;
+}
+.editor-item > header {
+  display: flex;
   align-items: center;
+  gap: 8px;
+}
+.editor-item-toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
+  min-height: 44px;
+  padding: 4px 0;
+  text-align: left;
+}
+.editor-item-toggle svg {
+  flex: none;
+  margin-left: auto;
+}
+.editor-item-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.editor-item > div:not([hidden]) {
+  padding: 16px 0 8px;
+  margin-top: 8px;
+  border-top: 1px solid #e9ecdf;
 }
 .item-number {
   font: 25px var(--serif);
   font-style: italic;
-  color: #afba9f;
+  color: #778765;
 }
-.editor-card > header strong {
+.editor-item-toggle strong {
   font-size: 13px;
   font-weight: 500;
   overflow-wrap: anywhere;
@@ -410,8 +448,10 @@
   border-radius: 4px;
 }
 .delete-button {
-  font-size: 10px;
-  color: #b28a72;
+  min-height: 44px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: #9f624a;
   padding: 8px;
 }
 .delete-confirm {
@@ -447,6 +487,85 @@
 }
 .editor-empty p {
   font-size: 12px;
+}
+.resume-config-title {
+  margin: 0 0 18px;
+  font-size: 15px;
+  font-weight: 500;
+  color: #3c583c;
+}
+#resume-sort-help,
+#editor-sort-help {
+  margin: 0;
+  color: #55684b;
+  font-size: 12px;
+  line-height: 1.6;
+}
+#resume-sort-help {
+  margin-bottom: 14px;
+}
+.resume-config-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.resume-config-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #e1e6d8;
+  border-radius: 6px;
+  background: #f9f9f1;
+}
+.resume-config-row[data-dragging="true"],
+.editor-item[data-dragging="true"] {
+  border-color: #8da479;
+  box-shadow: 0 6px 18px #3c583c24;
+}
+.sort-handle {
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+  color: #4f6b3f;
+  cursor: grab;
+  touch-action: none;
+}
+.sort-handle:active {
+  cursor: grabbing;
+}
+.resume-config-row .item-actions {
+  margin-left: auto;
+}
+.resume-config-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  cursor: pointer;
+  min-width: 0;
+}
+.resume-config-toggle input {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  flex: none;
+  accent-color: #4f6b3f;
+}
+.resume-config-toggle strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: #3c583c;
+}
+.resume-config-toggle small {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: #8f9a81;
+  line-height: 1.5;
 }
 .form-error {
   font-size: 11px;
@@ -627,17 +746,11 @@
   .field small {
     font-size: 10px;
   }
-  .editor-card > header strong {
+  .editor-item-toggle strong {
     font-size: 12px;
   }
   .item-number {
     font-size: 21px;
-  }
-  .editor-card > header > div:first-child {
-    gap: 8px;
-  }
-  .editor-card > header {
-    gap: 10px;
   }
   .item-actions {
     gap: 3px;
